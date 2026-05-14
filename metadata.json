@@ -1,0 +1,6 @@
+{
+  "name": "CastL",
+  "description": "Indian GenZ's trusted hyperlocal social media + local reality platform for news, shorts, and community verification.",
+  "requestFramePermissions": ["camera", "microphone", "geolocation"],
+  "majorCapabilities": []
+}

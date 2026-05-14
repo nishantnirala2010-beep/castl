@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "App user profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "email": { "type": "string" },
+        "dob": { "type": "string" },
+        "displayName": { "type": "string" },
+        "username": { "type": "string" },
+        "bio": { "type": "string" },
+        "website": { "type": "string" },
+        "address": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "bannerURL": { "type": "string" },
+        "userType": { "type": "string", "enum": ["reader", "reporter"] },
+        "role": { "type": "string" },
+        "reporterVerified": { "type": "boolean" },
+        "creatorAccess": { "type": "boolean" },
+        "postingEnabled": { "type": "boolean" },
+        "onboardingCompleted": { "type": "boolean" },
+        "reporterSince": { "type": "string", "format": "date-time" },
+        "reporterBadge": { "type": "boolean" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "approved", "denied", "expired"] },
+        "isIncognito": { "type": "boolean" },
+        "isAnonymous": { "type": "boolean" },
+        "location": { "type": "object" },
+        "locationMode": { "type": "string" },
+        "selectedCity": { "type": "string" },
+        "topics": { "type": "array" },
+        "preferences": { "type": "object" },
+        "emergencySettings": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "userType", "username"]
+    },
+    "ReporterProfile": {
+      "title": "Reporter Profile",
+      "description": "Extended profile for verified reporters",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "trustScore": { "type": "number" },
+        "verifiedReports": { "type": "number" },
+        "accuracyRating": { "type": "number" },
+        "greenFlags": { "type": "number" },
+        "redFlags": { "type": "number" },
+        "earnings": { "type": "number" }
+      },
+      "required": ["uid"]
+    },
+    "ReporterAnalytics": {
+      "title": "Reporter Analytics",
+      "description": "Creator insights and performance metrics",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "totalViews": { "type": "number" },
+        "totalLikes": { "type": "number" },
+        "totalComments": { "type": "number" },
+        "totalShares": { "type": "number" },
+        "totalSaves": { "type": "number" },
+        "engagementRate": { "type": "number" },
+        "followerGrowth": { "type": "number" },
+        "credibilityScore": { "type": "number" },
+        "verificationRate": { "type": "number" },
+        "greenFlagRatio": { "type": "number" },
+        "redFlagRatio": { "type": "number" },
+        "earningsEstimate": { "type": "number" },
+        "nearbyReach": { "type": "number" },
+        "globalReach": { "type": "number" },
+        "dailyViews": { "type": "array" },
+        "dailyEngagement": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Social media post or news report",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorHandle": { "type": "string" },
+        "authorPhoto": { "type": "string" },
+        "authorType": { "type": "string" },
+        "authorIsAnonymous": { "type": "boolean" },
+        "isAI": { "type": "boolean" },
+        "aiMetadata": {
+          "type": "object",
+          "properties": {
+            "sources": { "type": "array" },
+            "confidence": { "type": "number" },
+            "verificationStatus": { "type": "string" },
+            "trendReason": { "type": "string" }
+          }
+        },
+        "type": { "type": "string", "enum": ["article", "text", "poll", "image", "video", "shorts", "community"] },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "mediaUrl": { "type": "string" },
+        "location": { "type": "object" },
+        "city": { "type": "string" },
+        "tags": { "type": "array" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "isVerified": { "type": "boolean" },
+        "confirmations": { "type": "number" },
+        "disputes": { "type": "number" },
+        "biasedCount": { "type": "number" },
+        "misinformationCount": { "type": "number" },
+        "likesCount": { "type": "number" },
+        "commentsCount": { "type": "number" },
+        "sharesCount": { "type": "number" },
+        "savesCount": { "type": "number" },
+        "viewsCount": { "type": "number" },
+        "greenFlags": { "type": "number" },
+        "redFlags": { "type": "number" },
+        "communityId": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "authorId", "type"]
+    },
+    "Community": {
+      "title": "Community",
+      "description": "Reddit-style community groups",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "topics": { "type": "array" },
+        "membersCount": { "type": "number" },
+        "creatorId": { "type": "string" }
+      },
+      "required": ["communityId", "name"]
+    },
+    "Verification": {
+      "title": "Verification",
+      "description": "User verification audit for a post",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "postId": { "type": "string" },
+        "vote": { "type": "string", "enum": ["verify", "dispute", "biased", "misinformation"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "postId", "vote"]
+    },
+    "ReporterApplication": {
+      "title": "Reporter Application",
+      "description": "Application for becoming a verified reporter",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "uid": { "type": "string" },
+        "username": { "type": "string" },
+        "email": { "type": "string" },
+        "answers": { "type": "array" },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["pending", "approved", "denied", "expired"] },
+        "reviewerAction": { "type": "string" },
+        "token": { "type": "string" }
+      },
+      "required": ["uid", "answers", "status", "token"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/reporterProfiles/{userId}": {
+      "schema": "ReporterProfile",
+      "description": "Reporter specific stats"
+    },
+    "/reporterAnalytics/{userId}": {
+      "schema": "ReporterAnalytics",
+      "description": "Reporter detailed analytics"
+    },
+    "/communities/{communityId}": {
+      "schema": "Community",
+      "description": "Communities definitions"
+    },
+    "/communities/{communityId}/memberships/{userId}": {
+      "schema": { "type": "object" },
+      "description": "Community memberships"
+    },
+    "/posts/{postId}": {
+      "schema": "Post",
+      "description": "Feed posts"
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "type": "object" },
+      "description": "Post comments"
+    },
+    "/posts/{postId}/likes/{userId}": {
+      "schema": { "type": "object" },
+      "description": "Post likes"
+    },
+    "/posts/{postId}/saves/{userId}": {
+      "schema": { "type": "object" },
+      "description": "Post saves"
+    },
+    "/posts/{postId}/views/{viewId}": {
+      "schema": { "type": "object" },
+      "description": "Post views (unique per session/user)"
+    },
+    "/posts/{postId}/verifications/{userId}": {
+      "schema": "Verification",
+      "description": "Post verification votes"
+    },
+    "/posts/{postId}/flags/{userId}": {
+      "schema": { "type": "object" },
+      "description": "Green/Red flag credibility votes"
+    },
+    "/profileViews/{userId}/{viewerId}": {
+      "schema": { "type": "object" },
+      "description": "Profile view tracking"
+    },
+    "/engagements/{targetId}/{userId}": {
+      "schema": { "type": "object" },
+      "description": "Generic engagement tracking (clicks, shares, etc.)"
+    },
+    "/reporterApplications/{applicationId}": {
+      "schema": "ReporterApplication",
+      "description": "Verification applications"
+    }
+  }
+}

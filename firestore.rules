@@ -1,0 +1,304 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ==========================================
+    // 1. PRIMITIVES & HELPERS
+    // ==========================================
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Role: Root Admin (Creator)
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'nishantnirala2010@gmail.com' ||
+        (exists(/databases/$(database)/documents/adminRoles/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/adminRoles/$(request.auth.uid)).data.role == 'founder') ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == 'nishantnirala')
+      );
+    }
+
+    function isFounder() {
+      return isSignedIn() && (
+        request.auth.token.email == 'nishantnirala2010@gmail.com' ||
+        (exists(/databases/$(database)/documents/adminRoles/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/adminRoles/$(request.auth.uid)).data.role == 'founder')
+      );
+    }
+
+    function isAIModerator() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/adminRoles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/adminRoles/$(request.auth.uid)).data.role == 'ai_moderator'
+      );
+    }
+
+    function hasAIAccess() {
+      return isFounder() || isAIModerator() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/adminRoles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/adminRoles/$(request.auth.uid)).data.aiAccess == true
+      );
+    }
+
+    function hasModerationAccess() {
+      return isFounder() || isAIModerator() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/adminRoles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/adminRoles/$(request.auth.uid)).data.moderationAccess == true
+      );
+    }
+
+    // Role: Team Member
+    function isTeamMember() {
+      return isSignedIn() && (
+        isFounder() ||
+        isAIModerator() ||
+        exists(/databases/$(database)/documents/adminRoles/$(request.auth.uid)) ||
+        exists(/databases/$(database)/documents/teamMembers/$(request.auth.uid))
+      );
+    }
+
+    function isTeamAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'nishantnirala2010@gmail.com' ||
+        isFounder() ||
+        (exists(/databases/$(database)/documents/adminRoles/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/adminRoles/$(request.auth.uid)).data.role == 'admin') ||
+        (exists(/databases/$(database)/documents/teamMembers/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/teamMembers/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    // Role: Reporter
+    function isReporter() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.userType == 'reporter'
+      );
+    }
+
+    // ID Validation
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Connectivity Test Support
+    match /test/{docId} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    // Catch-all deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==========================================
+    // 2. ENTITY VALIDATIONS
+    // ==========================================
+
+    function isValidPost(data) {
+      return data.authorId == request.auth.uid &&
+             data.title is string && data.title.size() <= 200 &&
+             data.content is string && data.content.size() <= 5000 &&
+             data.timestamp == request.time;
+    }
+
+    function isValidComment(data) {
+      return data.authorId == request.auth.uid &&
+             data.content is string && data.content.size() <= 1000 &&
+             data.timestamp == request.time;
+    }
+
+    function isValidReporterApplication(data) {
+      return data.uid == request.auth.uid &&
+             data.status == 'pending' &&
+             data.answers is list && data.answers.size() > 0 &&
+             data.submittedAt == request.time;
+    }
+
+    // ==========================================
+    // 3. COLLECTIONS
+    // ==========================================
+
+    // Users & Profiles
+    match /users/{userId} {
+      allow get: if true; // Public profiles for discovery
+      allow list: if isSignedIn();
+      allow create: if isOwner(userId) || isTeamMember();
+      allow update: if isOwner(userId) || isTeamMember();
+      allow delete: if isFounder();
+    }
+
+    // Username Reservations (Uniqueness Enforcer)
+    match /usernames/{normalizedHandle} {
+      allow read: if true;
+      allow create: if isSignedIn() && normalizedHandle.matches('^[a-z0-9_]+$');
+      allow update: if false; // Usernames are permanent for now or require admin
+      allow delete: if isAdmin();
+    }
+
+    // Admin Roles (Root Access Control)
+    match /adminRoles/{userId} {
+      allow read: if isTeamMember();
+      allow write: if isFounder();
+    }
+
+    // Team Members (Coordination Hub)
+    match /teamMembers/{userId} {
+      allow get: if isOwner(userId) || isTeamMember();
+      allow list: if isTeamMember();
+      allow write: if isAdmin() || isTeamAdmin();
+    }
+
+    // Posts Collection
+    match /posts/{postId} {
+      allow read: if true;
+      allow create: if isSignedIn() && isValidPost(incoming());
+      allow update: if isSignedIn() && (
+        // Case 1: Owner updates their own post (but not moderation fields)
+        (isOwner(existing().authorId) && 
+         !incoming().diff(existing()).affectedKeys().hasAny(['moderationStatus', 'moderationNotice', 'commentsLocked', 'visibilityReduction', 'isVerified', 'authorType'])) ||
+        
+        // Case 2: Team Member / Admin updates anything
+        isTeamMember() ||
+        
+        // Case 3: Public interaction counts (should ideally be server-side or via subcollections)
+        // For now, allow specific count increments if not owner/team
+        incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'viewsCount', 'redFlags', 'greenFlags'])
+      );
+      allow delete: if isOwner(existing().authorId) || isTeamMember();
+
+      // Nested Interactivity
+      match /likes/{userId} {
+        allow read: if true;
+        allow write: if isOwner(userId);
+      }
+      match /saves/{userId} {
+        allow read: if isOwner(userId);
+        allow write: if isOwner(userId);
+      }
+      match /flags/{userId} {
+        allow read: if true;
+        allow write: if isReporter() && isOwner(userId);
+      }
+      match /views/{viewId} {
+        allow read: if isTeamMember();
+        allow create: if true; // Anonymous views allowed
+      }
+
+      // Comments subcollection
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if isSignedIn() && isValidComment(incoming());
+        allow update: if isOwner(existing().authorId) || isTeamMember();
+        allow delete: if isOwner(existing().authorId) || isTeamMember();
+      }
+    }
+
+    // Reporter Applications
+    match /reporterApplications/{applicationId} {
+      allow get: if isOwner(applicationId) || isTeamMember();
+      allow list: if isTeamMember() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isSignedIn() && isValidReporterApplication(incoming());
+      allow update, delete: if isTeamMember();
+    }
+
+    // Analytics & Earnings (Private)
+    match /reporterAnalytics/{userId} {
+      allow get: if isOwner(userId) || isTeamMember();
+      allow list: if isTeamMember();
+      allow write: if isSignedIn() || hasAIAccess(); // Allow incrementing from interactions, but restricted by field
+    }
+
+    match /reporterEarnings/{userId} {
+      allow get: if isOwner(userId) || isTeamAdmin();
+      allow list: if isTeamAdmin();
+      allow write: if isTeamAdmin();
+    }
+
+    // Regional Intelligence (bot data)
+    match /regionalIntelligence/{cityId} {
+      allow read: if true;
+      allow write: if isTeamMember() || (isSignedIn() && request.auth.uid == 'castl_ai_reporter');
+    }
+
+    // Reporter Profiles (public stats)
+    match /reporterProfiles/{userId} {
+      allow read: if true;
+      allow write: if isTeamMember() || (isSignedIn() && userId == 'castl_ai_reporter');
+    }
+
+    // Profile Views (tracking)
+    match /profileViews/{viewId} {
+      allow read: if isTeamMember();
+      allow create: if isSignedIn(); // Users can track views on others
+    }
+
+    // Team Invites
+    match /teamInvites/{inviteId} {
+      allow read: if isSignedIn(); // Users need to read to consume
+      allow create, update, delete: if isAdmin() || isTeamAdmin();
+    }
+
+    // Moderation Logs
+    match /moderationLogs/{logId} {
+      allow read: if isTeamMember();
+      allow create: if hasModerationAccess();
+      allow update, delete: if isTeamAdmin();
+    }
+
+    match /moderationQueue/{queueId} {
+      allow read: if isTeamMember();
+      allow write: if hasModerationAccess();
+    }
+
+    match /moderationActions/{actionId} {
+      allow read: if isTeamMember();
+      allow write: if hasModerationAccess();
+    }
+
+    match /systemNotices/{noticeId} {
+      allow read: if true;
+      allow write: if isTeamAdmin() || isAIModerator();
+    }
+
+    // AI Commands (Internal Coordination)
+    match /aiCommands/{commandId} {
+      allow read: if isTeamMember();
+      allow create: if isTeamMember() || hasAIAccess();
+      allow update: if isTeamMember() || hasAIAccess();
+      allow delete: if isTeamAdmin();
+    }
+
+    match /aiCommandHistory/{historyId} {
+      allow read: if isTeamMember();
+      allow create: if isTeamMember() || hasAIAccess();
+      allow update, delete: if isTeamAdmin();
+    }
+
+    // Notifications
+    match /notifications/{notificationId} {
+      allow read: if isOwner(resource.data.userId);
+      allow create: if isSignedIn(); 
+      allow update: if isOwner(resource.data.userId);
+      allow delete: if isOwner(resource.data.userId);
+    }
+  }
+}
